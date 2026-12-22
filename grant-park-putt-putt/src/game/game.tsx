@@ -8,20 +8,24 @@ import {
   type RefObject,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Badge, Button, Input } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { SoundBoard } from "./audio";
+import { Leaderboard } from "./board";
+import { type RoundMode, chicagoDate, courseFor, maxStrokesFor } from "./challenge";
 import {
-  MAX_STROKES,
   OB_PENALTY,
   WORLD_HEIGHT,
   WORLD_WIDTH,
   course,
   coursePar,
 } from "./course";
+import { type PersonalBests, loadBests, rememberHole, rememberRound, serverBests, subscribeBests } from "./records";
 import {
   ArrowRightIcon,
   CloseIcon,
@@ -87,6 +91,14 @@ export function PuttPuttGame() {
   const [announcement, setAnnouncement] = useState("");
   const [scorecardOpen, setScorecardOpen] = useState(false);
   const [holesOpen, setHolesOpen] = useState(false);
+  const [mode, setMode] = useState<RoundMode>("day");
+  const [challengeDate] = useState(() => chicagoDate());
+  const [fullRound, setFullRound] = useState(initialHole === null);
+  const bests = useSyncExternalStore(subscribeBests, loadBests, serverBests);
+  const [boardNote, setBoardNote] = useState("");
+  const [boardEpoch, setBoardEpoch] = useState(0);
+  const holes = useMemo(() => courseFor(challengeDate, mode), [challengeDate, mode]);
+  const maxStrokes = maxStrokesFor(mode);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -99,7 +111,7 @@ export function PuttPuttGame() {
   const ballColorRef = useRef<string>(PLAYER_BALLS[0].color);
   const portraitRef = useRef(false);
 
-  const hole = course[holeIndex];
+  const hole = holes[holeIndex];
   const names = players.map(displayName);
   const currentName = names[playerIndex] ?? names[0];
   const roundToPar = totalsFor(scores[playerIndex] ?? []);
@@ -111,12 +123,13 @@ export function PuttPuttGame() {
 
   useEffect(() => {
     const sound = ensureSound(soundRef);
-    const current = course[holeIndex];
+    const current = holes[holeIndex];
     sessionRef.current = new HoleSession(current, sound, {
       onStroke: setStrokes,
       onAnnounce: setAnnouncement,
       onComplete: (count, holedOut) => {
-        const { label, tone } = scoreLabel(count, current.par, holedOut);
+        const { label, tone } = scoreLabel(count, current.par, holedOut, maxStrokes);
+        rememberHole(holeIndex, count);
         sound.fanfare(tone);
         setScores((prev) =>
           prev.map((row, p) => (p === playerIndex ? row.map((s, h) => (h === holeIndex ? count : s)) : row)),
@@ -126,8 +139,8 @@ export function PuttPuttGame() {
           `${label}. ${count} ${count === 1 ? "stroke" : "strokes"} on hole ${current.number}.`,
         );
       },
-    });
-  }, [holeIndex, playerIndex, round]);
+    }, maxStrokes);
+  }, [holeIndex, playerIndex, round, holes, maxStrokes]);
 
   useEffect(() => {
     ensureSound(soundRef).setMuted(muted);
@@ -268,13 +281,16 @@ export function PuttPuttGame() {
 
   const focusCanvas = () => requestAnimationFrame(() => canvasRef.current?.focus());
 
-  const startRound = (startHole = 0) => {
+  const startRound = (startHole = 0, nextMode: RoundMode = mode) => {
     ensureSound(soundRef).unlock();
+    setMode(nextMode);
     setScores(emptyScores(players.length));
     setHoleIndex(startHole);
     setPlayerIndex(0);
     setStrokes(0);
     setResult(null);
+    setFullRound(startHole === 0);
+    setBoardNote("");
     setRound((r) => r + 1);
     setPhase("play");
     focusCanvas();
@@ -306,6 +322,7 @@ export function PuttPuttGame() {
       startRound(index);
       return;
     }
+    setFullRound(false);
     setHoleIndex(index);
     setPlayerIndex(0);
     setStrokes(0);
@@ -336,11 +353,11 @@ export function PuttPuttGame() {
   const nextLabel = (() => {
     if (!result) return "";
     if (playerIndex < players.length - 1) return `Next up: ${names[playerIndex + 1]}`;
-    if (holeIndex < course.length - 1) return `Hole ${holeIndex + 2}: ${course[holeIndex + 1].name}`;
+    if (holeIndex < holes.length - 1) return `Hole ${holeIndex + 2}: ${holes[holeIndex + 1].name}`;
     return "See final scorecard";
   })();
 
-  const strokesLeft = MAX_STROKES - strokes;
+  const strokesLeft = maxStrokes - strokes;
 
   return (
     <div className="flex flex-col gap-6">
@@ -349,24 +366,44 @@ export function PuttPuttGame() {
       </p>
 
       {phase === "lobby" && (
-        <Lobby
-          players={players}
-          onCount={setPlayerCount}
-          onName={(i, name) =>
-            setPlayers((prev) => prev.map((p, j) => (j === i ? { name } : p)))
-          }
-          onSubmit={teeOff}
-          onBrowseHoles={() => setHolesOpen(true)}
-        />
+        <>
+          <Lobby
+            players={players}
+            mode={mode}
+            challengeDate={challengeDate}
+            bests={bests}
+            onMode={setMode}
+            onCount={setPlayerCount}
+            onName={(i, name) =>
+              setPlayers((prev) => prev.map((p, j) => (j === i ? { name } : p)))
+            }
+            onSubmit={teeOff}
+            onBrowseHoles={() => setHolesOpen(true)}
+          />
+          <Leaderboard mode={mode} refresh={boardEpoch} />
+        </>
       )}
 
       {phase === "final" && (
-        <FinalScorecard
-          names={names}
-          scores={scores}
-          onPlayAgain={() => startRound(0)}
-          onChangePlayers={() => setPhase("lobby")}
-        />
+        <>
+          <FinalScorecard
+            names={names}
+            scores={scores}
+            mode={mode}
+            maxStrokes={maxStrokes}
+            fullRound={fullRound}
+            challengeDate={challengeDate}
+            boardNote={boardNote}
+            onPosted={(note) => {
+              setBoardNote(note);
+              setBoardEpoch((n) => n + 1);
+            }}
+            onPlayAgain={() => startRound(0, mode)}
+            onNightRound={() => startRound(0, "night")}
+            onChangePlayers={() => setPhase("lobby")}
+          />
+          <Leaderboard mode={mode} refresh={boardEpoch} />
+        </>
       )}
 
       <section
@@ -390,7 +427,8 @@ export function PuttPuttGame() {
               </Badge>
               {hole.signature && <Badge variant="warning">City Mini Golf signature</Badge>}
               <span className="text-sm text-muted-foreground tabular-nums">
-                Hole {hole.number} of {course.length}
+                Hole {hole.number} of {holes.length}
+                {mode === "night" ? " · Night round" : ""}
               </span>
             </div>
           </div>
@@ -411,7 +449,7 @@ export function PuttPuttGame() {
               <Stat label="Strokes">
                 <span className="tabular-nums">
                   {strokes}
-                  <span className="text-muted-foreground"> / {MAX_STROKES}</span>
+                  <span className="text-muted-foreground"> / {maxStrokes}</span>
                 </span>
               </Stat>
               <Stat label="Round">
@@ -508,7 +546,7 @@ export function PuttPuttGame() {
                   <p className="text-base text-muted-foreground tabular-nums">
                     {players.length > 1 ? `${names[result.player]} · ` : ""}
                     {result.strokes} {result.strokes === 1 ? "stroke" : "strokes"} · Par{" "}
-                    {course[result.hole].par}
+                    {holes[result.hole].par}
                   </p>
                 </div>
                 <Button ref={nextButtonRef} onClick={advance} className="shrink">
@@ -570,7 +608,7 @@ export function PuttPuttGame() {
                 <span className="tabular-nums">
                   {" "}
                   {strokesLeft} {strokesLeft === 1 ? "stroke" : "strokes"} left before the{" "}
-                  {MAX_STROKES}-stroke max.
+                  {maxStrokes}-stroke max.
                 </span>
               )}
             </p>
@@ -582,7 +620,7 @@ export function PuttPuttGame() {
         open={scorecardOpen}
         onClose={() => setScorecardOpen(false)}
         title="Scorecard"
-        description={`Par ${coursePar} · ${MAX_STROKES}-stroke max per hole · +${OB_PENALTY} for water or out of bounds`}
+        description={`Par ${coursePar} · ${maxStrokes}-stroke max per hole · +${OB_PENALTY} for water or out of bounds`}
       >
         <ScorecardTable
           players={names.map((name) => ({ name }))}
@@ -598,7 +636,7 @@ export function PuttPuttGame() {
         description="Play any landmark hole right away. Scores you've already posted stay on the card."
       >
         <ol className="grid gap-1 sm:grid-cols-2">
-          {course.map((h, i) => {
+          {holes.map((h, i) => {
             const posted = scores[0]?.[i] ?? null;
             const current = phase === "play" && i === holeIndex;
             return (
@@ -653,12 +691,20 @@ function Kbd({ children }: { children: ReactNode }) {
 
 function Lobby({
   players,
+  mode,
+  challengeDate,
+  bests,
+  onMode,
   onCount,
   onName,
   onSubmit,
   onBrowseHoles,
 }: {
   players: Player[];
+  mode: RoundMode;
+  challengeDate: string;
+  bests: PersonalBests | null;
+  onMode: (mode: RoundMode) => void;
   onCount: (count: number) => void;
   onName: (index: number, name: string) => void;
   onSubmit: (e: FormEvent) => void;
@@ -667,9 +713,10 @@ function Lobby({
   const facts = [
     { value: String(course.length), label: "Holes" },
     { value: String(coursePar), label: "Par" },
-    { value: String(MAX_STROKES), label: "Stroke max per hole" },
+    { value: String(maxStrokesFor(mode)), label: "Stroke max per hole" },
     { value: `+${OB_PENALTY}`, label: "Water or out of bounds" },
   ];
+  const bestRound = mode === "night" ? bests?.nightRound : bests?.dayRound;
   return (
     <section
       aria-labelledby="lobby-title"
@@ -684,6 +731,10 @@ function Lobby({
             Bank off Cloud Gate, putt under Willis Tower, bounce down the Picasso Plinko and time
             the Wells Street Bridge. Play solo or pass the device between up to four players.
           </p>
+          <p className="text-sm text-muted-foreground">
+            Today&apos;s pins · {challengeDate}. Everyone playing today gets the same cups.
+            {bestRound != null ? ` Your best ${mode === "night" ? "night" : "day"} round is ${bestRound}.` : ""}
+          </p>
         </div>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border pt-5 sm:grid-cols-4">
           {facts.map((fact) => (
@@ -696,6 +747,39 @@ function Lobby({
       </div>
 
       <form onSubmit={onSubmit} className="flex flex-col gap-5">
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-base font-medium">Round</legend>
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+            {(
+              [
+                ["day", "Day round"],
+                ["night", "Night round"],
+              ] as const
+            ).map(([value, label]) => (
+              <label
+                key={value}
+                className={cn(
+                  "flex h-10 cursor-pointer items-center justify-center rounded-md text-base font-medium transition-colors",
+                  "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
+                  mode === value ? "bg-surface text-foreground shadow-card" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="round-mode"
+                  value={value}
+                  checked={mode === value}
+                  onChange={() => onMode(value)}
+                  className="sr-only"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Night round: same holes, faster bridge, wheel, pinwheel, and train, and a 5-stroke max.
+          </p>
+        </fieldset>
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-base font-medium">Players</legend>
           <div className="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1">
@@ -766,18 +850,70 @@ function Lobby({
 function FinalScorecard({
   names,
   scores,
+  mode,
+  maxStrokes,
+  fullRound,
+  challengeDate,
+  boardNote,
+  onPosted,
   onPlayAgain,
+  onNightRound,
   onChangePlayers,
 }: {
   names: string[];
   scores: Scores;
+  mode: RoundMode;
+  maxStrokes: number;
+  fullRound: boolean;
+  challengeDate: string;
+  boardNote: string;
+  onPosted: (note: string) => void;
   onPlayAgain: () => void;
+  onNightRound: () => void;
   onChangePlayers: () => void;
 }) {
   const standings = names
     .map((name, p) => ({ name, p, totals: totalsFor(scores[p] ?? []), best: bestHoles(scores[p] ?? []) }))
     .sort((a, b) => a.totals.toPar - b.totals.toPar);
   const skipped = course.length - Math.max(...standings.map((s) => s.totals.played));
+  const complete = fullRound && standings.every((s) => s.totals.played === course.length && s.totals.total !== null);
+  const postedRef = useRef(false);
+
+  useEffect(() => {
+    if (!complete || postedRef.current) return;
+    postedRef.current = true;
+    for (const s of standings) {
+      if (s.totals.total === null) continue;
+      rememberRound(mode, s.totals.total);
+    }
+    if (!complete) return;
+    const posts = standings.map(async (s) => {
+      const res = await fetch("/api/leaderboard", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: s.name,
+          mode,
+          challengeDate,
+          scores: scores[s.p],
+          total: s.totals.total,
+          toPar: s.totals.toPar,
+          website: "",
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error || "Could not post that round.");
+    });
+    Promise.all(posts)
+      .then(() => {
+        onPosted("Posted to the leaderboard.");
+      })
+      .catch((err: unknown) => {
+        onPosted(err instanceof Error ? err.message : "Could not post that round.");
+      });
+    // Post once when the finished card appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [complete]);
 
   return (
     <section
@@ -828,7 +964,7 @@ function FinalScorecard({
             <p className="text-base text-muted-foreground sm:ml-auto sm:max-w-xs sm:text-right">
               {s.best.length
                 ? `Best: ${s.best
-                    .map((b) => `${b.hole.name} (${scoreLabel(b.strokes, b.hole.par, true).label})`)
+                    .map((b) => `${b.hole.name} (${scoreLabel(b.strokes, b.hole.par, true, maxStrokes).label})`)
                     .join(", ")}`
                 : "No holes at par or better this time."}
             </p>
@@ -837,12 +973,23 @@ function FinalScorecard({
       </ol>
 
       <ScorecardTable players={names.map((name) => ({ name }))} scores={scores} />
+      {boardNote && <p className="text-sm text-muted-foreground">{boardNote}</p>}
+      {!complete && (
+        <p className="text-sm text-muted-foreground">
+          The leaderboard takes a full 18 from hole 1, with no holes skipped.
+        </p>
+      )}
 
       <div className="flex flex-wrap gap-3">
         <Button size="lg" onClick={onPlayAgain}>
           Play Again
           <ArrowRightIcon />
         </Button>
+        {mode === "day" && complete && (
+          <Button size="lg" variant="secondary" onClick={onNightRound}>
+            Play the night round
+          </Button>
+        )}
         <Button size="lg" variant="outline" onClick={onChangePlayers}>
           Change players
         </Button>
