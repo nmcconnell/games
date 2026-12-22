@@ -80,3 +80,20 @@ export function CloseIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function MoonIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M16.5 13.2A6.4 6.4 0 0 1 10.8 4.4 6.6 6.6 0 1 0 19.6 13a6.3 6.3 0 0 1-3.1.2z" />
+    </Icon>
+  );
+}
+
+export function SunIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="3.4" />
+      <path d="M12 3.2v1.8M12 19v1.8M3.2 12h1.8M19 12h1.8M5.6 5.6l1.3 1.3M17.1 17.1l1.3 1.3M18.4 5.6l-1.3 1.3M6.9 17.1l-1.3 1.3" />
+    </Icon>
+  );
+}
