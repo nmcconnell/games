@@ -11,6 +11,7 @@ import {
   moverGeometry,
   previewShot,
   stepBall,
+  unsettled,
 } from "./physics";
 import type { Hole, Tunnel, Vec } from "./types";
 
@@ -121,7 +122,7 @@ export class HoleSession {
       this.bridgeWasDown = down;
     }
 
-    if (this.mode === "rolling") this.simulate(dt);
+    if (this.mode === "rolling" || (this.mode === "aim" && this.idleNeedsPhysics())) this.simulate(dt);
     else if (this.mode === "sinking") {
       this.ball.x += (this.hole.cup.x - this.ball.x) * Math.min(1, dt * 14);
       this.ball.y += (this.hole.cup.y - this.ball.y) * Math.min(1, dt * 14);
@@ -151,17 +152,28 @@ export class HoleSession {
     this.updatePreview();
   }
 
+  /** Aiming still has to notice movers, and slopes friction cannot hold. */
+  private idleNeedsPhysics() {
+    return this.hasMovers || unsettled(this.hole, this.ball);
+  }
+
   private simulate(dt: number) {
     this.acc += dt;
     const events: PhysicsEvent[] = [];
-    while (this.acc >= STEP && this.mode === "rolling") {
+    while (this.acc >= STEP && (this.mode === "rolling" || this.mode === "aim")) {
       this.acc -= STEP;
       const t = this.t - this.acc;
       const dynamics = this.hasMovers ? moverGeometry(this.hole, t) : EMPTY;
       events.length = 0;
       const alive = stepBall(this.ball, { hole: this.hole, statics: this.statics, dynamics, t }, events);
       for (const event of events) this.handle(event);
-      if (!alive && this.mode === "rolling") this.enterAim();
+      if (!alive) {
+        // Resting again while already aiming must not reset the player's aim.
+        if (this.mode === "rolling") this.enterAim();
+      } else if (this.mode === "aim" && Math.hypot(this.ball.vx, this.ball.vy) > 0.2) {
+        // A mover or slope started the ball. That is not a new stroke.
+        this.setMode("rolling");
+      }
     }
   }
 

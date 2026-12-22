@@ -7,7 +7,7 @@ export const MAX_SHOT_SPEED = 1150;
 /** Fixed physics step. At max speed the ball moves ~3px per step, well under its radius. */
 export const STEP = 1 / 360;
 
-const ROLLING_FRICTION = 150;
+export const ROLLING_FRICTION = 150;
 const DRAG = 0.55;
 const SAND_FRICTION = 3.5;
 const CAPTURE_SPEED = 340;
@@ -360,6 +360,7 @@ export function stepBall(ball: Ball, ctx: StepContext, events: PhysicsEvent[]): 
   const { hole } = ctx;
   const h = STEP;
   const prevX = ball.x;
+  const speedBefore = Math.hypot(ball.vx, ball.vy);
 
   const surface = surfaceAt(hole, ball);
   let ax = surface.ax;
@@ -456,7 +457,26 @@ export function stepBall(ball: Ball, ctx: StepContext, events: PhysicsEvent[]): 
     }
   });
 
-  if (speed < REST_SPEED) {
+  // A slow ball only comes to rest when friction can hold it. Slope, wind,
+  // mound, and cup pull that exceed rolling friction keep the ball moving.
+  const restSurface = surfaceAt(hole, ball);
+  let restAx = restSurface.ax;
+  let restAy = restSurface.ay;
+  const restDx = hole.cup.x - ball.x;
+  const restDy = hole.cup.y - ball.y;
+  const restCup = Math.hypot(restDx, restDy);
+  const restSpeed = Math.hypot(ball.vx, ball.vy);
+  if (restCup < CUP_RADIUS + 3 && restSpeed < CAPTURE_SPEED * 1.25 && restCup > 0.01) {
+    const pull = 1800 * (1 - restCup / (CUP_RADIUS + 3));
+    restAx += (restDx / restCup) * pull;
+    restAy += (restDy / restCup) * pull;
+  }
+  const held = Math.hypot(restAx, restAy) <= ROLLING_FRICTION * restSurface.friction;
+  // A steep slope keeps a free ball speeding up. If speed is not rising, a wall
+  // or bumper is holding it, and the ball is allowed to come to rest.
+  const speedingUp = speed > speedBefore + 0.05;
+
+  if (speed < REST_SPEED && (held || !speedingUp)) {
     ball.restTimer += h;
     if (ball.restTimer > REST_TIME) {
       ball.vx = 0;
@@ -469,6 +489,23 @@ export function stepBall(ball: Ball, ctx: StepContext, events: PhysicsEvent[]): 
     ball.restTimer = 0;
   }
   return true;
+}
+
+/** True when a still ball would be pulled or pushed harder than friction can hold. */
+export function unsettled(hole: Hole, ball: Pick<Ball, "x" | "y" | "vx" | "vy">): boolean {
+  const surface = surfaceAt(hole, ball);
+  let ax = surface.ax;
+  let ay = surface.ay;
+  const dx = hole.cup.x - ball.x;
+  const dy = hole.cup.y - ball.y;
+  const cupDist = Math.hypot(dx, dy);
+  const speed = Math.hypot(ball.vx, ball.vy);
+  if (cupDist < CUP_RADIUS + 3 && speed < CAPTURE_SPEED * 1.25 && cupDist > 0.01) {
+    const pull = 1800 * (1 - cupDist / (CUP_RADIUS + 3));
+    ax += (dx / cupDist) * pull;
+    ay += (dy / cupDist) * pull;
+  }
+  return Math.hypot(ax, ay) > ROLLING_FRICTION * surface.friction;
 }
 
 /** Dotted aim preview: simulates the shot against the current obstacles. */
