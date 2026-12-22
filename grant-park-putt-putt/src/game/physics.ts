@@ -508,7 +508,7 @@ export function unsettled(hole: Hole, ball: Pick<Ball, "x" | "y" | "vx" | "vy">)
   return Math.hypot(ax, ay) > ROLLING_FRICTION * surface.friction;
 }
 
-/** Dotted aim preview: simulates the shot against the current obstacles. */
+/** Dotted aim preview. Movers keep turning, so the line follows the bridge, wheel, and train. */
 export function previewShot(
   hole: Hole,
   statics: Geometry,
@@ -519,7 +519,6 @@ export function previewShot(
   maxTime = 0.9,
 ): Vec[] {
   const ball: Ball = { x: from.x, y: from.y, vx, vy, restTimer: 0, overCup: false };
-  const dynamics = moverGeometry(hole, t);
   const points: Vec[] = [];
   const events: PhysicsEvent[] = [];
   let travelled = 0;
@@ -528,7 +527,9 @@ export function previewShot(
   let bounces = 0;
   for (let time = 0; time < maxTime; time += STEP) {
     events.length = 0;
-    const alive = stepBall(ball, { hole, statics, dynamics, t }, events);
+    const now = t + time;
+    const dynamics = moverGeometry(hole, now);
+    const alive = stepBall(ball, { hole, statics, dynamics, t: now }, events);
     for (const e of events) if (e.type === "bounce" || e.type === "pop") bounces++;
     travelled += Math.hypot(ball.x - lastX, ball.y - lastY);
     lastX = ball.x;

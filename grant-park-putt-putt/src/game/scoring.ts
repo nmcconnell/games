@@ -4,8 +4,13 @@ export type Scores = (number | null)[][];
 
 export type ResultTone = "ace" | "good" | "par" | "meh";
 
-export function scoreLabel(strokes: number, par: number, holedOut: boolean): { label: string; tone: ResultTone } {
-  if (!holedOut) return { label: `Max ${MAX_STROKES}`, tone: "meh" };
+export function scoreLabel(
+  strokes: number,
+  par: number,
+  holedOut: boolean,
+  maxStrokes = MAX_STROKES,
+): { label: string; tone: ResultTone } {
+  if (!holedOut) return { label: `Max ${maxStrokes}`, tone: "meh" };
   if (strokes === 1) return { label: "Hole-in-One", tone: "ace" };
   const diff = strokes - par;
   if (diff <= -3) return { label: "Albatross", tone: "ace" };

@@ -112,7 +112,7 @@ export const course: Hole[] = [
     name: "Art Institute Lions",
     par: 2,
     blurb: "Edward Kemeys' bronze lions have guarded the Michigan Avenue steps since 1894.",
-    tip: "Thread the lions, then aim high: the green breaks toward the bottom.",
+    tip: "Thread the lions, then aim high. The arrows show the green breaking toward the bottom.",
     tee: v(140, 300),
     cup: v(858, 222),
     green: chamfered(80, 150, 850, 300, 30),
@@ -120,7 +120,7 @@ export const course: Hole[] = [
       { id: "lion-north", style: "lion", points: rect(495, 150, 70, 122) },
       { id: "lion-south", style: "lion", points: rect(495, 328, 70, 122) },
     ],
-    zones: [{ shape: "rect", x: 565, y: 150, w: 365, h: 300, kind: "slope", accel: v(0, 130) }],
+    zones: [{ shape: "rect", x: 565, y: 150, w: 365, h: 300, kind: "slope", accel: v(0, 130), label: "BREAK" }],
   },
   {
     number: 5,
@@ -178,13 +178,13 @@ export const course: Hole[] = [
     par: 3,
     signature: true,
     blurb: "The untitled Picasso in Daley Plaza becomes City Mini Golf's Plinko pegboard.",
-    tip: "Charge the ramp. The pegboard slopes down toward the cup.",
+    tip: "Charge the ramp. Follow the arrows: the pegboard slopes down toward the cup.",
     tee: v(110, 300),
     cup: v(895, 300),
     green: chamfered(60, 90, 880, 420, 40),
     zones: [
       { shape: "rect", x: 170, y: 90, w: 230, h: 420, kind: "slope", accel: v(-330, 0), label: "RAMP" },
-      { shape: "rect", x: 470, y: 90, w: 320, h: 420, kind: "slope", accel: v(175, 0) },
+      { shape: "rect", x: 470, y: 90, w: 320, h: 420, kind: "slope", accel: v(175, 0), label: "BREAK" },
     ],
     solids: [
       {
@@ -216,11 +216,11 @@ export const course: Hole[] = [
     par: 3,
     signature: true,
     blurb: "A working bascule drawbridge that carries cars below and the L above the Chicago River.",
-    tip: "Time it: cross the river only while the bridge leaves are down.",
+    tip: "The short line is the bridge, and only while the leaves are down. The banks stay dry if you would rather go the long way.",
     tee: v(500, 500),
     cup: v(730, 120),
     green: chamfered(80, 60, 840, 480, 40),
-    zones: [{ shape: "rect", x: 80, y: 250, w: 840, h: 100, kind: "water" }],
+    zones: [{ shape: "rect", x: 210, y: 250, w: 580, h: 100, kind: "water" }],
     walls: [
       { points: [v(448, 244), v(448, 356)], style: "rail", thickness: 5 },
       { points: [v(552, 244), v(552, 356)], style: "rail", thickness: 5 },
@@ -332,7 +332,7 @@ export const course: Hole[] = [
     par: 2,
     signature: true,
     blurb: "City Mini Golf's musical hole: every xylophone bar on the ramp plays a note.",
-    tip: "Give it enough to clear the ramp, but not so much you bounce off the back wall.",
+    tip: "The ramp arrows run back toward the tee. Give it enough to clear, but not so much you bounce off the back wall.",
     tee: v(140, 300),
     cup: v(812, 300),
     green: chamfered(80, 210, 840, 180, 22),
@@ -388,7 +388,7 @@ export const course: Hole[] = [
     name: "Lakefront Trail",
     par: 3,
     blurb: "Eighteen miles of path along the limestone revetments of Lake Michigan.",
-    tip: "The trail tilts toward the lake. Aim inland and let it drift.",
+    tip: "The wind arrows point toward the lake. Aim inland and let the ball drift.",
     tee: v(120, 440),
     cup: v(880, 336),
     green: lakefrontGreen,
@@ -452,7 +452,7 @@ export const course: Hole[] = [
     signature: true,
     blurb:
       "City Mini Golf's finale is a six-foot Chicago-style dog. Mustard, relish, onions, tomato, pickle, sport peppers, celery salt. No ketchup.",
-    tip: "Split the mustard bottles, climb the ramp, and ride the mustard trail to the cup.",
+    tip: "Split the mustard bottles, climb the ramp, and follow the arrows down the mustard trail.",
     tee: v(200, 465),
     cup: v(172, 250),
     green: [v(70, 70), v(930, 70), v(930, 470), v(850, 550), v(70, 550)],
@@ -469,7 +469,7 @@ export const course: Hole[] = [
     solids: [{ id: "pickle", style: "steel", restitution: 0.7, points: ellipse(425, 300, 42, 13, 20) }],
     zones: [
       { shape: "rect", x: 700, y: 250, w: 230, h: 130, kind: "slope", accel: v(0, 200), label: "RAMP" },
-      { shape: "rect", x: 70, y: 70, w: 630, h: 310, kind: "slope", accel: v(-120, 0) },
+      { shape: "rect", x: 70, y: 70, w: 630, h: 310, kind: "slope", accel: v(-120, 0), label: "BREAK" },
     ],
   },
 ];

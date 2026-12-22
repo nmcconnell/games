@@ -1,5 +1,6 @@
 import { WORLD_HEIGHT, WORLD_WIDTH } from "./course";
 import { BALL_RADIUS, CUP_RADIUS, basculeOpen, ringArcs, trainCars } from "./physics";
+import { timingCue } from "./timing";
 import type { HoleSession } from "./session";
 import type { Bumper, Hole, Mover, Solid, Vec, WallStyle, Zone } from "./types";
 
@@ -86,6 +87,7 @@ export function renderHole(ctx: Ctx, s: HoleSession, view: View) {
   drawGreen(ctx, hole);
   drawZones(ctx, hole, t);
   drawFloorDecor(ctx, s, view);
+  drawMoundLabel(ctx, hole, view);
   drawTee(ctx, hole.tee);
   drawCup(ctx, hole.cup);
   drawWalls(ctx, hole);
@@ -98,6 +100,48 @@ export function renderHole(ctx: Ctx, s: HoleSession, view: View) {
   for (const mover of hole.movers ?? []) drawMover(ctx, mover, s.t, true);
   drawFlag(ctx, s, t);
   drawParticles(ctx, s, view);
+  const cue = timingCue(hole, s.t);
+  if (cue && (s.mode === "aim" || s.mode === "rolling")) drawCue(ctx, cue, view);
+}
+
+function drawMoundLabel(ctx: Ctx, hole: Hole, view: View) {
+  const mound = hole.zones?.find((zone) => zone.kind === "mound" && zone.shape === "circle");
+  if (!mound || mound.shape !== "circle") return;
+  ctx.save();
+  ctx.font = `700 13px ${view.fontFamily}`;
+  const text = "MOUND";
+  const width = ctx.measureText(text).width + 16;
+  // Open grass in right-center field, clear of the plate, bases, and foul lines.
+  const x = mound.x + 150;
+  const y = mound.y - 150;
+  ctx.fillStyle = "rgba(16, 28, 22, 0.78)";
+  ctx.beginPath();
+  ctx.roundRect(x - width / 2, y - 12, width, 24, 6);
+  ctx.fill();
+  ctx.fillStyle = "#f4f7f2";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
+function drawCue(ctx: Ctx, text: string, view: View) {
+  // Draw in screen pixels so the banner stays upright when the hole is rotated on a phone.
+  ctx.save();
+  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+  const cssWidth = (view.portrait ? WORLD_HEIGHT : WORLD_WIDTH) * view.scale;
+  ctx.font = `700 15px ${view.fontFamily}`;
+  const width = Math.min(cssWidth - 16, ctx.measureText(text).width + 28);
+  const x = (cssWidth - width) / 2;
+  ctx.fillStyle = "rgba(16, 28, 22, 0.82)";
+  ctx.beginPath();
+  ctx.roundRect(x, 10, width, 30, 8);
+  ctx.fill();
+  ctx.fillStyle = "#f4f7f2";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, cssWidth / 2, 25, width - 16);
+  ctx.restore();
 }
 
 function drawPlaza(ctx: Ctx) {
@@ -247,8 +291,8 @@ function drawZones(ctx: Ctx, hole: Hole, t: number) {
       ctx.rotate(angle);
       const speed = zone.kind === "wind" ? 70 : 24;
       const offset = (t * speed) % 60;
-      ctx.strokeStyle = zone.kind === "wind" ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.2)";
-      ctx.lineWidth = zone.kind === "wind" ? 2 : 3;
+      ctx.strokeStyle = zone.kind === "wind" ? "rgba(255,255,255,0.72)" : "rgba(255,255,255,0.7)";
+      ctx.lineWidth = zone.kind === "wind" ? 2.5 : 3.5;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       for (let u = -800; u < 800; u += 60) {
@@ -257,7 +301,11 @@ function drawZones(ctx: Ctx, hole: Hole, t: number) {
           ctx.beginPath();
           if (zone.kind === "wind") {
             ctx.moveTo(px - 14, w);
-            ctx.lineTo(px + 14, w);
+            ctx.lineTo(px + 10, w);
+            ctx.moveTo(px + 10, w);
+            ctx.lineTo(px + 2, w - 6);
+            ctx.moveTo(px + 10, w);
+            ctx.lineTo(px + 2, w + 6);
           } else {
             ctx.moveTo(px - 6, w - 8);
             ctx.lineTo(px + 2, w);
@@ -266,16 +314,25 @@ function drawZones(ctx: Ctx, hole: Hole, t: number) {
           ctx.stroke();
         }
       }
+      ctx.rotate(-angle);
+      ctx.translate(-500, -300);
+      const b = zoneBounds(zone);
       if (zone.kind === "slope" && zone.label) {
-        ctx.rotate(-angle);
-        ctx.translate(-500, -300);
-        const b = zoneBounds(zone);
-        ctx.fillStyle = "rgba(255,255,255,0.12)";
+        ctx.fillStyle = "rgba(255,255,255,0.16)";
         for (let i = 0; i < 6; i++) {
           if (Math.abs(dx) > Math.abs(dy)) ctx.fillRect(b.x + (b.w / 6) * i, b.y, 2, b.h);
           else ctx.fillRect(b.x, b.y + (b.h / 6) * i, b.w, 2);
         }
       }
+      const caption = zone.kind === "wind" ? "WIND" : (zone.label ?? "BREAK");
+      ctx.font = "700 13px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "rgba(12, 36, 22, 0.7)";
+      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.strokeText(caption, b.cx, b.cy);
+      ctx.fillText(caption, b.cx, b.cy);
     } else if (zone.kind === "mound" && zone.shape === "circle") {
       const g = ctx.createRadialGradient(zone.x - 8, zone.y - 8, 4, zone.x, zone.y, zone.r);
       g.addColorStop(0, "#d6a273");
@@ -289,6 +346,27 @@ function drawZones(ctx: Ctx, hole: Hole, t: number) {
       ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
     }
     ctx.restore();
+    if (zone.kind === "mound" && zone.shape === "circle") {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = "round";
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const x1 = zone.x + Math.cos(a) * (zone.r + 8);
+        const y1 = zone.y + Math.sin(a) * (zone.r + 8);
+        const x2 = zone.x + Math.cos(a) * (zone.r + 26);
+        const y2 = zone.y + Math.sin(a) * (zone.r + 26);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.lineTo(x2 - Math.cos(a - 0.5) * 7, y2 - Math.sin(a - 0.5) * 7);
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - Math.cos(a + 0.5) * 7, y2 - Math.sin(a + 0.5) * 7);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 }
 

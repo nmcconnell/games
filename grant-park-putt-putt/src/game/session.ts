@@ -1,5 +1,6 @@
 import type { SoundBoard } from "./audio";
 import { MAX_STROKES, OB_PENALTY } from "./course";
+import { timingCue } from "./timing";
 import {
   type Ball,
   type Geometry,
@@ -78,12 +79,16 @@ export class HoleSession {
   private bridgeWasDown = true;
   private readonly hasMovers: boolean;
 
+  readonly maxStrokes: number;
+
   constructor(
     hole: Hole,
     private readonly sound: SoundBoard,
     private readonly callbacks: SessionCallbacks,
+    maxStrokes = MAX_STROKES,
   ) {
     this.hole = hole;
+    this.maxStrokes = maxStrokes;
     this.statics = compileHole(hole);
     this.hasMovers = (hole.movers ?? []).length > 0;
     this.ball = { x: hole.tee.x, y: hole.tee.y, vx: 0, vy: 0, restTimer: 0, overCup: false };
@@ -93,6 +98,11 @@ export class HoleSession {
 
   get canAim() {
     return this.inputEnabled && this.mode === "aim";
+  }
+
+  /** Live read on a timed obstacle, or null on a hole that does not move. */
+  get cue() {
+    return timingCue(this.hole, this.t);
   }
 
   private angleToCup() {
@@ -132,7 +142,7 @@ export class HoleSession {
       if (this.modeTimer > 0.9) {
         this.ball = { ...this.ball, x: this.shotStart.x, y: this.shotStart.y, vx: 0, vy: 0, restTimer: 0 };
         this.ballScale = 1;
-        if (this.strokes >= MAX_STROKES) this.finish(false);
+        if (this.strokes >= this.maxStrokes) this.finish(false);
         else this.enterAim();
       }
     } else if (this.mode === "tunnel" && this.tunnel) {
@@ -210,7 +220,7 @@ export class HoleSession {
       case "water":
       case "ob": {
         this.acc = 0;
-        this.strokes = Math.min(MAX_STROKES, this.strokes + OB_PENALTY);
+        this.strokes = Math.min(this.maxStrokes, this.strokes + OB_PENALTY);
         this.callbacks.onStroke(this.strokes);
         if (event.type === "water") {
           this.sound.splash();
@@ -252,7 +262,7 @@ export class HoleSession {
   private enterAim() {
     this.ball.vx = 0;
     this.ball.vy = 0;
-    if (this.strokes >= MAX_STROKES) {
+    if (this.strokes >= this.maxStrokes) {
       this.finish(false);
       return;
     }
